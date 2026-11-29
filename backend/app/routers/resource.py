@@ -8,7 +8,14 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ActionPayload, ActionResult, EntryPayload, PageResult
+from app.schemas import (
+    ActionPayload,
+    ActionResult,
+    BatchActionPayload,
+    BatchActionResult,
+    EntryPayload,
+    PageResult,
+)
 from app.services import service_for
 
 router = APIRouter(prefix="/api", tags=["业务资源"])
@@ -82,6 +89,17 @@ def get_entry(module: str, entry_id: int) -> dict[str, Any]:
     return entry
 
 
+@router.get("/{module}/{entry_id}/rectify-archive", response_model=dict)
+def rectify_archive(module: str, entry_id: int) -> dict[str, Any]:
+    """整改凭据档案：该记录关联风险事项的全部已发布凭据（含旧凭据与原结论）。"""
+    service = require_service(module)
+    archive = getattr(service, "rectify_archive", None)
+    if archive is None:
+        raise HTTPException(status_code=404, detail=f"{service.ENTITY}不支持整改凭据档案查询")
+    items = archive(entry_id)
+    return {"items": items, "total": len(items)}
+
+
 @router.post("/{module}", response_model=ActionResult)
 def create_entry(module: str, payload: EntryPayload) -> ActionResult:
     service = require_service(module)
@@ -96,3 +114,15 @@ def run_action(module: str, entry_id: int, payload: ActionPayload) -> ActionResu
     service = require_service(module)
     entry, message = service.run_action(entry_id, payload.action.strip())
     return ActionResult(ok=entry is not None, message=message, entry=entry)
+
+
+@router.post("/{module}/batch-actions", response_model=BatchActionResult)
+def run_batch_action(module: str, payload: BatchActionPayload) -> BatchActionResult:
+    """批量动作：多选记录逐条办理，返回每条的复核结果（成功/冲突/不适用）。"""
+    service = require_service(module)
+    if not payload.ids:
+        return BatchActionResult(ok=False, message="未选择任何记录", results=[])
+    results = service.run_batch_action(payload.ids, payload.action.strip())
+    ok_count = sum(1 for item in results if item["ok"])
+    message = f"批量{payload.action.strip()}完成：成功{ok_count}笔，未办理{len(results) - ok_count}笔"
+    return BatchActionResult(ok=True, message=message, results=results)

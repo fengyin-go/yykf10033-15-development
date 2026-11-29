@@ -1,6 +1,6 @@
 import { request } from './client'
 import { moduleMeta } from '@/data/modules'
-import type { ActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
+import type { ActionResult, BatchActionResult, EntryRow, OverviewResult, PageResult } from '@/data/types'
 
 export { moduleMeta }
 
@@ -37,6 +37,18 @@ export async function runAction(
   return await response.json()
 }
 
+export async function runBatchAction(
+  key: string,
+  ids: number[],
+  action: string,
+): Promise<BatchActionResult> {
+  const response = await request(`/api/${key}/batch-actions`, {
+    method: 'POST',
+    body: JSON.stringify({ action, ids }),
+  })
+  return await response.json()
+}
+
 export async function downloadEntries(
   key: string,
   filters: Record<string, string> = {},
@@ -57,5 +69,14 @@ export async function downloadEntries(
 export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
+  return await response.json()
+}
+
+export async function loadRectifyArchive(
+  key: string,
+  id: number,
+): Promise<{ items: Record<string, string | number>[]; total: number }> {
+  const response = await request(`/api/${key}/${id}/rectify-archive`)
+  if (!response.ok) throw new Error('整改凭据档案读取失败')
   return await response.json()
 }

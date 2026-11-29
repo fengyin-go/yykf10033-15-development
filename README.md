@@ -78,3 +78,17 @@ npm run dev
   `frontend/src/domain/<模块>.ts`，用于承载各模块的业务规则。
 - 列表接口统一返回 `{ items, total, page, size }`，动作接口统一返回 `{ ok, message }`。
 - 状态流转只允许在 `app/services` 里改，路由层不做业务判断。
+- 批量动作接口 `POST /api/{module}/batch-actions`（body: `{action, ids}`）逐条办理并返回
+  `{ ok, message, results: [{id, ok, message}] }`，模块在 `ModuleMeta.batchActions` 登记后
+  工作台自动出现多选框与批量按钮。
+
+## 贷后检查 ↔ 内审稽核（批量下发整改）
+
+- 贷后检查高风险事项（已审核、风险变化含"高"）可多选批量下发整改：发布整改凭据
+  （`app/services/rectify_duty.py` 内部档案表 `_rectify_duty`）并生成内审稽核抽查待办。
+- 同一风险事项（关联合同）同一时间只允许一份"有效"整改责任；上一轮责任仍在处理交接时，
+  该笔逐条拒绝，其余正常办理。旧凭据与原整改结论只增不改，供旧抽查回访
+  （`GET /api/internal_audit/{id}/rectify-archive`）。
+- 稽核员在内审稽核"认领抽查"：核验凭据属于实际发布的整改范围，同一风险事项并发认领
+  只生效一次；贷后"确认整改"把结果回写抽查待办，稽核员据此"验收整改"。
+- 没有已确认整改责任的高风险事项不能验收为已完成抽查，也不会漏出待复核列表。

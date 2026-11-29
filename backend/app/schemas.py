@@ -29,3 +29,20 @@ class EntryPayload(BaseModel):
 class ActionPayload(BaseModel):
     action: str
     remark: str | None = None
+
+
+class BatchActionPayload(BaseModel):
+    action: str
+    ids: list[int] = Field(default_factory=list)
+
+
+class BatchActionItem(BaseModel):
+    id: int
+    ok: bool
+    message: str
+
+
+class BatchActionResult(BaseModel):
+    ok: bool
+    message: str
+    results: list[BatchActionItem] = Field(default_factory=list)

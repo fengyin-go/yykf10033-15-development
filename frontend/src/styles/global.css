@@ -84,3 +84,11 @@ body { margin: 0; background: #f6f8fb; color: #1f2937; }
 .cross-name { display: block; font-size: 13px; font-weight: 600; }
 .cross-value { font-size: 20px; color: var(--brand); }
 .cross-desc { display: block; color: var(--muted); font-size: 11px; margin-top: 2px; }
+/* 批量办理逐条复核结果 */
+.batch-result { background: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+.batch-summary { margin: 0 0 6px; font-size: 13px; font-weight: 600; }
+.batch-result ul { margin: 0; padding-left: 18px; }
+.batch-result li { font-size: 13px; margin: 2px 0; }
+.batch-ok { color: #15803d; }
+.batch-fail { color: #b42318; }
+.archive-hint { font-size: 12px; color: var(--muted); margin: 0 0 8px; }

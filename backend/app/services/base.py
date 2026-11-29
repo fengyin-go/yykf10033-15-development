@@ -76,6 +76,14 @@ class BaseModuleService:
         entry["abnormal"] = action in self.NEGATIVE_ACTIONS
         return entry, f"{self.ENTITY}已{action}"
 
+    def run_batch_action(self, entry_ids: list[int], action: str) -> list[dict[str, Any]]:
+        """批量动作骨架：默认逐条执行并汇总每条的复核结果，模块可覆写。"""
+        results: list[dict[str, Any]] = []
+        for entry_id in entry_ids:
+            entry, message = self.run_action(entry_id, action)
+            results.append({"id": entry_id, "ok": entry is not None, "message": message})
+        return results
+
     def domain_snapshot(self) -> dict[str, Any]:
         """返回本模块的状态统计与业务对象，供其他模块读取。"""
         rows = _store().rows(self.MODULE)

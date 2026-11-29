@@ -18,6 +18,8 @@ export type ModuleMeta = {
   actions: string[]
   actionTargets: Record<string, string>
   metrics: string[]
+  /** 支持多选批量办理的动作（如贷后检查的批量下发整改） */
+  batchActions?: string[]
 }
 
 export type PageResult = {
@@ -30,6 +32,18 @@ export type PageResult = {
 export type ActionResult = {
   ok: boolean
   message: string
+}
+
+export type BatchActionItem = {
+  id: number
+  ok: boolean
+  message: string
+}
+
+export type BatchActionResult = {
+  ok: boolean
+  message: string
+  results: BatchActionItem[]
 }
 
 export type OverviewResult = {

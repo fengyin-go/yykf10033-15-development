@@ -6,6 +6,17 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <button
+          v-for="action in batchActions"
+          :key="action"
+          class="btn"
+          type="button"
+          :data-testid="`batch-${action}`"
+          :disabled="!selectedIds.length"
+          @click="runBatch(action)"
+        >
+          批量{{ action }}<template v-if="selectedIds.length">（{{ selectedIds.length }}）</template>
+        </button>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -37,9 +48,31 @@
       <button class="btn ghost" data-testid="reset" type="button" @click="resetFilters">重置条件</button>
     </form>
 
+    <div v-if="batchResults.length" class="batch-result" data-testid="batch-result">
+      <p class="batch-summary">{{ batchMessage }}</p>
+      <ul>
+        <li
+          v-for="item in batchResults"
+          :key="item.id"
+          :class="item.ok ? 'batch-ok' : 'batch-fail'"
+          :data-testid="`batch-item-${item.id}`"
+        >
+          {{ meta.entity }}#{{ item.id }}：{{ item.message }}
+        </li>
+      </ul>
+    </div>
+
     <table class="data-table">
       <thead>
         <tr>
+          <th v-if="batchActions.length">
+            <input
+              type="checkbox"
+              data-testid="select-all"
+              :checked="allSelected"
+              @change="toggleSelectAll"
+            />
+          </th>
           <th v-for="column in meta.fields" :key="column">{{ column }}</th>
           <th>当前状态</th>
           <th>可执行动作</th>
@@ -47,6 +80,14 @@
       </thead>
       <tbody>
         <tr v-for="row in rows" :key="String(row.id)" :data-testid="`row-${row.id}`" :data-status="String(row.status)">
+          <td v-if="batchActions.length">
+            <input
+              type="checkbox"
+              :data-testid="`select-${row.id}`"
+              :checked="selectedIds.includes(Number(row.id))"
+              @change="toggleSelect(Number(row.id))"
+            />
+          </td>
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
@@ -60,10 +101,19 @@
             >
               {{ action }}
             </button>
+            <button
+              v-if="row['关联凭据']"
+              class="link"
+              type="button"
+              :data-testid="`archive-${row.id}`"
+              @click="openArchive(row)"
+            >
+              凭据档案
+            </button>
           </td>
         </tr>
         <tr v-if="!rows.length">
-          <td :colspan="meta.fields.length + 2" class="empty-state">
+          <td :colspan="meta.fields.length + 2 + (batchActions.length ? 1 : 0)" class="empty-state">
             暂无{{ meta.name }}数据，可先登记{{ meta.entity }}
           </td>
         </tr>
@@ -84,6 +134,41 @@
           </button>
         </div>
       </form>
+    </div>
+
+    <div v-if="showArchive" class="modal-backdrop" data-testid="archive-modal">
+      <div class="modal">
+        <h3>整改凭据档案（{{ archiveRiskItem }}）</h3>
+        <p class="archive-hint">已发布的旧整改凭据与原整改结论在此留档，供旧抽查回访查阅。</p>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>整改凭据</th>
+              <th>原整改结论</th>
+              <th>状态</th>
+              <th>下发批次</th>
+              <th>发布时间</th>
+              <th>确认时间</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="item in archiveItems" :key="String(item['整改凭据'])">
+              <td>{{ item['整改凭据'] }}</td>
+              <td>{{ item['整改结论'] }}</td>
+              <td>{{ item['状态'] }}</td>
+              <td>{{ item['下发批次'] }}</td>
+              <td>{{ item['发布时间'] }}</td>
+              <td>{{ item['确认时间'] || '—' }}</td>
+            </tr>
+            <tr v-if="!archiveItems.length">
+              <td colspan="6" class="empty-state">该风险事项暂无已发布的整改凭据</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="page-actions">
+          <button class="btn" type="button" data-testid="close-archive" @click="showArchive = false">关闭</button>
+        </div>
+      </div>
     </div>
 
     <!-- 跨模块联动展示 -->
@@ -124,11 +209,13 @@ import {
   createEntry,
   downloadEntries,
   listEntries,
+  loadRectifyArchive,
   moduleMeta,
   runAction as applyAction,
+  runBatchAction as applyBatchAction,
   loadOverview,
 } from '@/api/backend-service'
-import type { EntryRow } from '@/data/types'
+import type { BatchActionItem, EntryRow } from '@/data/types'
 
 // 跨模块联动关系映射
 const CROSS_FLOW_MAP: Record<string, { label: string; targets: Array<{ key: string; name: string; desc: string }> }> = {
@@ -171,6 +258,18 @@ const filterFields = meta.fields.slice(0, 3)
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+// 多选批量办理（如贷后检查的批量下发整改）
+const batchActions = meta.batchActions ?? []
+const selectedIds = ref<number[]>([])
+const batchMessage = ref('')
+const batchResults = ref<BatchActionItem[]>([])
+const allSelected = computed(
+  () => rows.value.length > 0 && rows.value.every((row) => selectedIds.value.includes(Number(row.id))),
+)
+// 整改凭据档案（内审稽核抽查回访）
+const showArchive = ref(false)
+const archiveItems = ref<Record<string, string | number>[]>([])
+const archiveRiskItem = ref('')
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
   { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
@@ -260,6 +359,48 @@ async function runAction(action: string, row: EntryRow) {
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
+  }
+}
+
+function toggleSelect(id: number) {
+  selectedIds.value = selectedIds.value.includes(id)
+    ? selectedIds.value.filter((item) => item !== id)
+    : [...selectedIds.value, id]
+}
+
+function toggleSelectAll() {
+  selectedIds.value = allSelected.value ? [] : rows.value.map((row) => Number(row.id))
+}
+
+async function runBatch(action: string) {
+  errorMessage.value = ''
+  batchResults.value = []
+  batchMessage.value = ''
+  if (!selectedIds.value.length) {
+    errorMessage.value = '请先勾选要批量办理的记录'
+    return
+  }
+  try {
+    const result = await applyBatchAction(meta.key, selectedIds.value, action)
+    batchMessage.value = result.message
+    batchResults.value = result.results
+    if (!result.ok) throw new Error(result.message)
+    selectedIds.value = []
+    await reload()
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '批量办理失败'
+  }
+}
+
+async function openArchive(row: EntryRow) {
+  errorMessage.value = ''
+  try {
+    const payload = await loadRectifyArchive(meta.key, Number(row.id))
+    archiveItems.value = payload.items
+    archiveRiskItem.value = String(row['风险事项'] ?? '')
+    showArchive.value = true
+  } catch (error) {
+    errorMessage.value = error instanceof Error ? error.message : '凭据档案读取失败'
   }
 }
 
